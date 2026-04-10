@@ -1,0 +1,96 @@
+diff --git a/iOS/RCTOrientation/Orientation.m b/iOS/RCTOrientation/Orientation.m
+index f393219..a2faa78 100644
+--- a/iOS/RCTOrientation/Orientation.m
++++ b/iOS/RCTOrientation/Orientation.m
+@@ -18,6 +18,7 @@
+     BOOL _disableFaceUpDown;
+ #endif
+     BOOL _isLocking;
++    BOOL _hasListeners;
+ }
+
+ #if (!TARGET_OS_TV)
+@@ -43,9 +44,9 @@ static UIInterfaceOrientationMask _orientationMask = UIInterfaceOrientationMaskA
+         _lastDeviceOrientation = [self getDeviceOrientation];
+         _isLocking = NO;
+         _disableFaceUpDown = NO;
+-
++        _hasListeners = NO;
++
+         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(deviceOrientationDidChange:) name:UIDeviceOrientationDidChangeNotification object:nil];
+-        [self addListener:@"orientationDidChange"];
+     }
+     return self;
+ }
+@@ -53,7 +54,16 @@ static UIInterfaceOrientationMask _orientationMask = UIInterfaceOrientationMaskA
+ - (void)dealloc
+ {
+     [[NSNotificationCenter defaultCenter] removeObserver:self];
+-    [self removeListeners:1];
++}
++
++- (void)startObserving
++{
++    _hasListeners = YES;
++}
++
++- (void)stopObserving
++{
++    _hasListeners = NO;
+ }
+
+ - (UIInterfaceOrientation)getInterfaceOrientation
+@@ -93,20 +103,24 @@ static UIInterfaceOrientationMask _orientationMask = UIInterfaceOrientationMaskA
+ {
+     UIInterfaceOrientation orientation = [self getInterfaceOrientation];
+     UIInterfaceOrientation deviceOrientation = [self getDeviceOrientation];
+-
++
+     // do not send Unknown Orientation
+     if (deviceOrientation==UIInterfaceOrientationUnknown) {
+         return;
+     }
+-
++
+     if (orientation!=UIInterfaceOrientationUnknown && orientation!=_lastOrientation) {
+-        [self sendEventWithName:@"orientationDidChange" body:@{@"orientation": [self getOrientationStr:orientation]}];
++        if (_hasListeners) {
++            [self sendEventWithName:@"orientationDidChange" body:@{@"orientation": [self getOrientationStr:orientation]}];
++        }
+         _lastOrientation = orientation;
+     }
+-
++
+     // when call lockToXXX, not sent deviceOrientationDidChange
+     if (!_isLocking && deviceOrientation!=_lastDeviceOrientation) {
+-        [self sendEventWithName:@"deviceOrientationDidChange" body:@{@"deviceOrientation":[self getOrientationStr:deviceOrientation]}];
++        if (_hasListeners) {
++            [self sendEventWithName:@"deviceOrientationDidChange" body:@{@"deviceOrientation":[self getOrientationStr:deviceOrientation]}];
++        }
+         _lastDeviceOrientation = deviceOrientation;
+     }
+ }
+@@ -184,7 +198,9 @@ static UIInterfaceOrientationMask _orientationMask = UIInterfaceOrientationMaskA
+
+     [UIViewController attemptRotationToDeviceOrientation];
+
+-    [self sendEventWithName:@"lockDidChange" body:@{orientation: [self getOrientationStr:newOrientation]}];
++    if (_hasListeners) {
++        [self sendEventWithName:@"lockDidChange" body:@{orientation: [self getOrientationStr:newOrientation]}];
++    }
+
+     _isLocking = NO;
+ }
+@@ -285,8 +301,10 @@ RCT_EXPORT_METHOD(lockToLandscape)
+         [UIViewController attemptRotationToDeviceOrientation];
+
+         // send a lock event
+-        [self sendEventWithName:@"lockDidChange" body:@{@"orientation":@"LANDSCAPE-LEFT"}];
+-
++        if (self->_hasListeners) {
++            [self sendEventWithName:@"lockDidChange" body:@{@"orientation":@"LANDSCAPE-LEFT"}];
++        }
++
+         self->_isLocking = NO;
+     });
+ #endif
